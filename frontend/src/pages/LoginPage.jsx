@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, Sparkles, AlertCircle } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import EquiBalanceLogo from '../components/EquiBalanceLogo';
+
+const BEACH_BG =
+  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1400&q=80';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -41,48 +46,59 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] text-[#2B2826] flex items-center justify-center px-4 py-10 relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[#E3EFE6]/70 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#F9E7E1]/70 blur-3xl" />
+    <div className="min-h-screen relative flex items-center justify-center px-4 py-10 overflow-hidden text-[#1E2D35]">
+      <img
+        src={BEACH_BG}
+        alt="Sunny turquoise beach"
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(221,242,248,0.88) 0%, rgba(253,251,247,0.78) 50%, rgba(203,234,242,0.88) 100%)',
+        }}
+      />
 
-      <div className="relative z-10 w-full max-w-md rounded-3xl bg-[#F5EFE6]/85 border border-[#E8E0D4] p-7 sm:p-9 shadow-[0_12px_36px_-18px_rgba(43,40,38,0.16)]">
-        <div className="flex items-center justify-between gap-2 mb-5">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 rounded-full bg-[#E3EFE6] hover:bg-[#D5E6D9] px-3.5 py-1 text-xs font-semibold text-[#2E543A] transition"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#4A7C59]" />
-            <span>EquiBalance</span>
+      <motion.div
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 w-full max-w-md rounded-[32px] bg-[#FDFBF7]/92 backdrop-blur-md border-2 border-[#FDFBF7] p-7 sm:p-9 shadow-[0_24px_60px_-20px_rgba(24,66,78,0.3)]"
+      >
+        <div className="flex items-center justify-between gap-2 mb-6">
+          <Link to="/">
+            <EquiBalanceLogo size="sm" />
           </Link>
 
           <Link
             to="/"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#6E675F] hover:text-[#2B2826] transition"
+            className="inline-flex items-center gap-1 rounded-full bg-[#F5EFE4] hover:bg-[#EAE1D0] px-3 py-1.5 text-xs font-semibold text-[#394B52] transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
+            <span>Home</span>
           </Link>
         </div>
 
-        <h1 className="font-editorial text-3xl sm:text-[34px] leading-tight text-[#2B2826] mb-2">
+        <h1 className="font-editorial text-3xl sm:text-[34px] leading-tight text-[#162C35] mb-1.5">
           Welcome back
         </h1>
-        <p className="text-sm text-[#6E675F] leading-relaxed mb-6">
-          Sign in to check shared trip tabs, room split notes, and calm settlements.
+        <p className="text-sm text-[#4D5F66] leading-relaxed mb-6">
+          Sign in to check your trips, shared expenses, and calm settlements.
         </p>
 
         {registeredBanner && !errorMsg && (
-          <div className="mb-5 rounded-2xl bg-[#E3EFE6] border border-[#C3DBC9] px-4 py-3 text-sm text-[#244630]">
-            Your account is ready. Sign in below to open your spaces.
+          <div className="mb-5 rounded-2xl bg-[#E2F2EB] border border-[#C2E2D4] px-4 py-3 text-sm text-[#24664E]">
+            Your account is ready. Sign in below to open your dashboard.
           </div>
         )}
 
         {errorMsg && (
           <div
             role="alert"
-            className="mb-5 flex items-start gap-2.5 rounded-2xl bg-[#F9E7E1] border border-[#EBC5B8] px-4 py-3 text-sm text-[#8F3E26]"
+            className="mb-5 flex items-start gap-2.5 rounded-2xl bg-[#FDE6DF] border border-[#EABFB2] px-4 py-3 text-sm text-[#9A3E2B]"
           >
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-[#C86D51]" />
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-[#D86A53]" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -91,7 +107,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="login-email"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#5A534B] mb-1.5"
+              className="block text-xs font-bold uppercase tracking-wider text-[#394B52] mb-1.5"
             >
               Email Address
             </label>
@@ -102,14 +118,14 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-2xl bg-[#FDFBF7] border border-[#DFD6C7] px-4 py-3 text-sm text-[#2B2826] placeholder:text-[#9C948A] focus:outline-none focus:border-[#4A7C59] focus:ring-2 focus:ring-[#4A7C59]/20 transition"
+              className="w-full rounded-2xl bg-[#F5EFE4]/70 border border-[#DFD5C3] px-4 py-3 text-sm text-[#1E2D35] placeholder:text-[#8A979C] focus:outline-none focus:border-[#1D6872] focus:ring-2 focus:ring-[#1D6872]/20 transition"
             />
           </div>
 
           <div>
             <label
               htmlFor="login-password"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#5A534B] mb-1.5"
+              className="block text-xs font-bold uppercase tracking-wider text-[#394B52] mb-1.5"
             >
               Password
             </label>
@@ -120,30 +136,32 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-2xl bg-[#FDFBF7] border border-[#DFD6C7] px-4 py-3 text-sm text-[#2B2826] placeholder:text-[#9C948A] focus:outline-none focus:border-[#4A7C59] focus:ring-2 focus:ring-[#4A7C59]/20 transition"
+              className="w-full rounded-2xl bg-[#F5EFE4]/70 border border-[#DFD5C3] px-4 py-3 text-sm text-[#1E2D35] placeholder:text-[#8A979C] focus:outline-none focus:border-[#1D6872] focus:ring-2 focus:ring-[#1D6872]/20 transition"
             />
           </div>
 
-          <button
+          <motion.button
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
             type="submit"
             disabled={submitting}
-            className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#4A7C59] hover:bg-[#3D684A] disabled:opacity-60 text-[#FDFBF7] font-semibold text-sm py-3.5 px-5 shadow-sm transition cursor-pointer disabled:cursor-not-allowed"
+            className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1D6872] hover:bg-[#155058] disabled:opacity-60 text-[#FDFBF7] font-semibold text-sm py-3.5 px-5 shadow-md transition cursor-pointer disabled:cursor-not-allowed"
           >
             <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
             <ArrowRight className="w-4 h-4" />
-          </button>
+          </motion.button>
         </form>
 
-        <div className="mt-7 pt-5 border-t border-[#E8E0D4] flex items-center justify-between text-sm">
-          <span className="text-[#6E675F]">New to EquiBalance?</span>
+        <div className="mt-7 pt-5 border-t border-[#E6DEC8] flex items-center justify-between text-sm">
+          <span className="text-[#4D5F66]">New to EquiBalance?</span>
           <Link
             to="/register"
-            className="font-semibold text-[#7D6B9E] hover:text-[#5F4F7D] underline underline-offset-4"
+            className="font-semibold text-[#EE6C54] hover:text-[#D5553E] underline underline-offset-4"
           >
             Create an account
           </Link>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

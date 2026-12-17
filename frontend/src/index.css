@@ -1,33 +1,44 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
-
-  --color-cream: #FDFBF7;
-  --color-sand: #F5EFE6;
-  --color-sand-dark: #E8E0D4;
-  --color-ink: #2B2826;
-  --color-ink-muted: #6E675F;
-
-  --color-sage: #4A7C59;
-  --color-sage-soft: #E3EFE6;
-  --color-blush: #C86D51;
-  --color-blush-soft: #F9E7E1;
-  --color-lavender: #7D6B9E;
-  --color-lavender-soft: #EFEBF6;
-  --color-butter: #D49A3A;
-  --color-butter-soft: #FBF1DC;
-}
-
 @layer base {
   body {
-    font-family: var(--font-sans);
-    background-color: var(--color-cream);
-    color: var(--color-ink);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: linear-gradient(180deg, #DDF2F8 0%, #F4EFE6 48%, #CBEAF2 100%);
+    color: #1E2D35;
+    min-height: 100vh;
   }
 
-  h1, h2, .font-editorial {
-    font-family: var(--font-display);
+  h1, h2, h3, .font-editorial {
+    font-family: "Fraunces", Georgia, serif;
   }
+
+  .font-script {
+    font-family: "Caveat", cursive;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes waveDrift {
+  0%, 100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(-14px) translateY(4px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+
+.animate-wave-drift {
+  animation: waveDrift 7s ease-in-out infinite;
 }
