@@ -1,0 +1,75 @@
+:root {
+  --ocean-blue: #8cced5;
+  --seafoam-green: #b8dccb;
+  --sandy-beige: #f4e8d3;
+  --soft-coral: #f3a99a;
+  --pale-lemon: #f8e9a9;
+  --deep-ocean: #285b66;
+  --warm-white: #fffcf5;
+
+  --font-heading: 'Fraunces', Georgia, serif;
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-label: 'Manrope', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  background-color: var(--warm-white);
+  color: var(--deep-ocean);
+  overflow-x: hidden;
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-label {
+  font-family: var(--font-label);
+}
+
+/* Goa Summer Coastal Canvas */
+.goa-page-bg {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(248, 233, 169, 0.55), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(140, 206, 213, 0.45), transparent 40%),
+    linear-gradient(180deg, #e7f6f8 0%, #fffcf5 34%, #f4e8d3 100%);
+}
+
+@keyframes wave-drift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-2%);
+  }
+}
+
+.animate-wave-drift {
+  animation: wave-drift 8s ease-in-out infinite;
+}
+
+@keyframes float-gentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-gentle {
+  animation: float-gentle 5.5s ease-in-out infinite;
+}
