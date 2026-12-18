@@ -19,6 +19,10 @@ import {
   fromPaise,
 } from '../context/EquiBalanceContext';
 
+function normalizeId(val) {
+  return String(val ?? '').trim().toLowerCase();
+}
+
 export default function SmartSettlementPage() {
   const {
     user,
@@ -29,26 +33,59 @@ export default function SmartSettlementPage() {
     expenses,
     settlements,
     markSettlementCompleted,
+    markSettlementPaid,
+    confirmSettlement,
   } = useEquiBalance();
 
-  const [justSettledId, setJustSettledId] = useState(null);
+  const [busyKey, setBusyKey] = useState(null);
+  const [statusNotice, setStatusNotice] = useState('');
+  const [statusError, setStatusError] = useState('');
 
   const currentGroup = useMemo(
-    () => groups.find((g) => g.id === selectedGroupId) || activeGroup || groups[0],
+    () =>
+      groups.find((g) => String(g.id) === String(selectedGroupId)) ||
+      activeGroup ||
+      groups[0],
     [groups, selectedGroupId, activeGroup]
   );
 
+  const currentUserId = user?.userId ?? user?.id ?? '';
+  const currentUserEmail = normalizeId(user?.email);
+
+  const isSamePerson = (personId, personEmail) => {
+    const idMatch =
+      currentUserId &&
+      personId &&
+      String(currentUserId) === String(personId);
+    const emailMatch =
+      currentUserEmail &&
+      personEmail &&
+      normalizeId(personEmail) === currentUserEmail;
+    return Boolean(idMatch || emailMatch);
+  };
+
   const groupExpenses = useMemo(
-    () => expenses.filter((e) => e.groupId === currentGroup?.id),
-    [expenses, currentGroup]
+    () =>
+      expenses.filter(
+        (e) => String(e.groupId) === String(currentGroup?.id)
+      ),
+    [expenses, currentGroup?.id]
+  );
+
+  const groupSettlements = useMemo(
+    () =>
+      (settlements || []).filter(
+        (s) => String(s.groupId) === String(currentGroup?.id)
+      ),
+    [settlements, currentGroup?.id]
   );
 
   const groupCompletedSettlements = useMemo(
     () =>
-      settlements.filter(
-        (s) => s.groupId === currentGroup?.id && s.status === 'COMPLETED'
+      groupSettlements.filter(
+        (s) => String(s.status || '').toUpperCase() === 'COMPLETED'
       ),
-    [settlements, currentGroup]
+    [groupSettlements]
   );
 
   const members = currentGroup?.members || [];
@@ -93,7 +130,7 @@ export default function SmartSettlementPage() {
       }
     }
 
-    // 2. Apply already completed settlements
+    // 2. Apply completed settlements
     for (const st of groupCompletedSettlements) {
       const amtPaise = toPaise(st.amount);
       if (amtPaise <= 0) continue;
@@ -157,18 +194,83 @@ export default function SmartSettlementPage() {
       suggestedTransfers: transfers,
       totalPendingPaise: pendingSum,
     };
-  }, [members, groupExpenses, groupCompletedSettlements, currentGroup]);
+  }, [members, groupExpenses, groupCompletedSettlements, currentGroup?.id]);
 
-  const handleMarkSettled = (transfer) => {
-    setJustSettledId(transfer.id);
-    markSettlementCompleted(
-      transfer.id,
-      currentGroup.id,
-      transfer.fromId,
-      transfer.toId,
-      transfer.amount
-    );
-    setTimeout(() => setJustSettledId(null), 1800);
+  // Match each suggested transfer with its backend/context settlement record
+  const activeTransfers = useMemo(() => {
+    return suggestedTransfers.map((tr) => {
+      const match = groupSettlements.find(
+        (s) =>
+          String(s.fromId) === String(tr.fromId) &&
+          String(s.toId) === String(tr.toId) &&
+          String(s.status || '').toUpperCase() !== 'COMPLETED'
+      );
+      return {
+        ...tr,
+        settlementRecord: match || null,
+        settlementStatus: String(match?.status || 'UNPAID').toUpperCase(),
+      };
+    });
+  }, [suggestedTransfers, groupSettlements]);
+
+  const handleMarkPaid = async (tr) => {
+    if (!currentGroup) return;
+    setStatusError('');
+    setStatusNotice('');
+    setBusyKey(`pay-${tr.id}`);
+
+    try {
+      if (typeof markSettlementPaid === 'function') {
+        await markSettlementPaid(currentGroup.id, {
+          fromUserId: tr.fromId,
+          toUserId: tr.toId,
+          amount: tr.amount,
+        });
+      } else if (typeof markSettlementCompleted === 'function') {
+        await markSettlementCompleted(
+          tr.id,
+          currentGroup.id,
+          tr.fromId,
+          tr.toId,
+          tr.amount
+        );
+      }
+      setStatusNotice(
+        `Payment recorded for ${tr.fromName} → ${tr.toName}. Awaiting confirmation from ${tr.toName}.`
+      );
+    } catch (err) {
+      setStatusError(err?.message || 'Unable to record payment.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleConfirmReceipt = async (tr) => {
+    if (!currentGroup || !tr.settlementRecord?.id) return;
+    setStatusError('');
+    setStatusNotice('');
+    setBusyKey(`confirm-${tr.id}`);
+
+    try {
+      if (typeof confirmSettlement === 'function') {
+        await confirmSettlement(currentGroup.id, tr.settlementRecord.id);
+      } else if (typeof markSettlementCompleted === 'function') {
+        await markSettlementCompleted(
+          tr.settlementRecord.id,
+          currentGroup.id,
+          tr.fromId,
+          tr.toId,
+          tr.amount
+        );
+      }
+      setStatusNotice(
+        `Settlement confirmed for ${tr.fromName} → ${tr.toName}. Moved to Completed Settlements.`
+      );
+    } catch (err) {
+      setStatusError(err?.message || 'Unable to confirm receipt.');
+    } finally {
+      setBusyKey(null);
+    }
   };
 
   const memberById = useMemo(() => {
@@ -190,7 +292,7 @@ export default function SmartSettlementPage() {
             Smart Settlement
           </h1>
           <p className="text-sm text-[#285B66]/75 mt-1">
-            Who owes whom? Already sorted in the fewest transfers possible.
+            Optimized transfers with two-party receipt confirmation.
           </p>
         </div>
 
@@ -210,12 +312,24 @@ export default function SmartSettlementPage() {
         </div>
       </div>
 
+      {statusNotice && (
+        <div className="mb-5 rounded-2xl bg-[#E3F3EC] border border-[#B8DCCB] px-4 py-3 text-xs sm:text-sm font-semibold text-[#24664E]">
+          {statusNotice}
+        </div>
+      )}
+
+      {statusError && (
+        <div className="mb-5 rounded-2xl bg-[#F3A99A]/35 border border-[#E07A67]/50 px-4 py-3 text-xs sm:text-sm font-semibold text-[#8A3222]">
+          {statusError}
+        </div>
+      )}
+
       {/* Top Status Banner */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         className={`rounded-3xl p-6 mb-7 border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-          suggestedTransfers.length === 0
+          activeTransfers.length === 0
             ? 'bg-[#E3F3EC] border-[#B8DCCB]'
             : 'bg-[#FFFCF5] border-[#285B66]/12'
         }`}
@@ -223,12 +337,12 @@ export default function SmartSettlementPage() {
         <div className="flex items-center gap-4">
           <div
             className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-              suggestedTransfers.length === 0
+              activeTransfers.length === 0
                 ? 'bg-[#B8DCCB] text-[#24664E]'
                 : 'bg-[#F3A99A]/45 text-[#8A3222]'
             }`}
           >
-            {suggestedTransfers.length === 0 ? (
+            {activeTransfers.length === 0 ? (
               <CheckCircle2 className="w-6 h-6" />
             ) : (
               <Scale className="w-6 h-6" />
@@ -236,15 +350,15 @@ export default function SmartSettlementPage() {
           </div>
           <div>
             <h2 className="font-heading text-xl font-bold text-[#285B66]">
-              {suggestedTransfers.length === 0
-                ? 'You’re all settled up!'
-                : `${suggestedTransfers.length} suggested transfer${
-                    suggestedTransfers.length === 1 ? '' : 's'
+              {activeTransfers.length === 0
+                ? 'All balances are settled'
+                : `${activeTransfers.length} pending transfer${
+                    activeTransfers.length === 1 ? '' : 's'
                   }`}
             </h2>
             <p className="text-xs sm:text-sm text-[#285B66]/75 mt-0.5">
-              {suggestedTransfers.length === 0
-                ? `No pending dues remain in ${currentGroup?.name}.`
+              {activeTransfers.length === 0
+                ? `No outstanding dues remain in ${currentGroup?.name}.`
                 : `Total remaining to settle: ${formatINR(fromPaise(totalPendingPaise))}`}
             </p>
           </div>
@@ -252,20 +366,25 @@ export default function SmartSettlementPage() {
 
         <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFCF5]/90 border border-[#285B66]/12 px-3.5 py-1.5 font-label text-xs font-bold text-[#285B66]">
           <ShieldCheck className="w-4 h-4 text-[#3B8A6E]" />
-          <span>Duplicate-safe</span>
+          <span>Recipient-verified</span>
         </div>
       </motion.div>
 
-      {/* Suggested Transfers (Animated Payment Flow Cards) */}
+      {/* Pending / Suggested Transfers */}
       <section className="mb-8">
-        <h3 className="font-heading text-xl font-bold text-[#285B66] mb-4">
-          Suggested Transfers
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1 mb-4">
+          <h3 className="font-heading text-xl font-bold text-[#285B66]">
+            Pending Transfers
+          </h3>
+          <p className="text-xs text-[#285B66]/65">
+            Transfers stay active until the recipient confirms receipt.
+          </p>
+        </div>
 
-        {suggestedTransfers.length === 0 ? (
+        {activeTransfers.length === 0 ? (
           <div className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 p-8 text-center shadow-xs">
             <p className="font-heading text-lg font-bold text-[#24664E]">
-              Perfect! All balances are settled.
+              All balances are settled.
             </p>
             <p className="text-xs text-[#285B66]/70 mt-1">
               Add a new expense anytime and EquiBalance will recalculate automatically.
@@ -274,85 +393,136 @@ export default function SmartSettlementPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <AnimatePresence>
-              {suggestedTransfers.map((tr) => (
-                <motion.div
-                  key={tr.id}
-                  layout
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/15 p-5 shadow-xs hover:shadow-md transition"
-                >
-                  <div className="flex items-center justify-between gap-3 mb-4">
-                    {/* Payer */}
-                    <div className="flex flex-col items-center text-center min-w-[74px]">
-                      <AvatarSticker
-                        size="md"
-                        stickerId={
-                          tr.fromEmail === user?.email
-                            ? user?.avatarSticker || tr.fromSticker
-                            : tr.fromSticker
-                        }
-                      />
-                      <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
-                        {tr.fromName}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#B84A39]">
-                        Owes
-                      </span>
-                    </div>
+              {activeTransfers.map((tr) => {
+                const isSender = isSamePerson(tr.fromId, tr.fromEmail);
+                const isReceiver = isSamePerson(tr.toId, tr.toEmail);
+                const isPendingConfirmation = tr.settlementStatus === 'PENDING';
+                const isPaying = busyKey === `pay-${tr.id}`;
+                const isConfirming = busyKey === `confirm-${tr.id}`;
 
-                    {/* Animated Flow Arrow + Exact Amount */}
-                    <div className="flex-1 flex flex-col items-center">
-                      <span className="font-heading text-xl font-bold text-[#285B66]">
-                        {formatINR(tr.amount)}
-                      </span>
-                      <div className="w-full flex items-center gap-1 my-1.5">
-                        <div className="h-[2px] flex-1 bg-gradient-to-r from-[#F3A99A] to-[#8CCED5] rounded-full" />
-                        <motion.div
-                          animate={{ x: [0, 4, 0] }}
-                          transition={{ repeat: Infinity, duration: 1.8 }}
-                        >
-                          <ArrowRight className="w-4 h-4 text-[#285B66]" />
-                        </motion.div>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#F3A99A]/35 px-2.5 py-0.5 font-label text-[10px] font-bold text-[#8A3222]">
-                        <Clock className="w-3 h-3" />
-                        Pending
-                      </span>
-                    </div>
-
-                    {/* Receiver */}
-                    <div className="flex flex-col items-center text-center min-w-[74px]">
-                      <AvatarSticker
-                        size="md"
-                        stickerId={
-                          tr.toEmail === user?.email
-                            ? user?.avatarSticker || tr.toSticker
-                            : tr.toSticker
-                        }
-                      />
-                      <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
-                        {tr.toName}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#24664E]">
-                        Receives
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleMarkSettled(tr)}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#285B66] hover:bg-[#1d454e] text-[#FFFCF5] font-label text-xs sm:text-sm font-bold py-3 transition cursor-pointer"
+                return (
+                  <motion.div
+                    key={tr.id}
+                    layout
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/15 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {justSettledId === tr.id ? 'Settled!' : 'Mark as Settled'}
-                    </span>
-                  </button>
-                </motion.div>
-              ))}
+                    <div className="flex items-center justify-between gap-3 mb-4">
+                      {/* Payer */}
+                      <div className="flex flex-col items-center text-center min-w-[74px]">
+                        <AvatarSticker
+                          size="md"
+                          stickerId={
+                            normalizeId(tr.fromEmail) === currentUserEmail
+                              ? user?.avatarSticker || tr.fromSticker
+                              : tr.fromSticker
+                          }
+                        />
+                        <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
+                          {tr.fromName}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#B84A39]">
+                          Payer
+                        </span>
+                      </div>
+
+                      {/* Animated Flow Arrow + Exact Amount */}
+                      <div className="flex-1 flex flex-col items-center">
+                        <span className="font-heading text-xl font-bold text-[#285B66]">
+                          {formatINR(tr.amount)}
+                        </span>
+                        <div className="w-full flex items-center gap-1 my-1.5">
+                          <div className="h-[2px] flex-1 bg-gradient-to-r from-[#F3A99A] to-[#8CCED5] rounded-full" />
+                          <motion.div
+                            animate={{ x: [0, 4, 0] }}
+                            transition={{ repeat: Infinity, duration: 1.8 }}
+                          >
+                            <ArrowRight className="w-4 h-4 text-[#285B66]" />
+                          </motion.div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-label text-[10px] font-bold ${
+                            isPendingConfirmation
+                              ? 'bg-[#F8E9A9] text-[#6B5400]'
+                              : 'bg-[#F3A99A]/35 text-[#8A3222]'
+                          }`}
+                        >
+                          <Clock className="w-3 h-3" />
+                          {isPendingConfirmation
+                            ? 'Pending Confirmation'
+                            : 'Awaiting Payment'}
+                        </span>
+                      </div>
+
+                      {/* Receiver */}
+                      <div className="flex flex-col items-center text-center min-w-[74px]">
+                        <AvatarSticker
+                          size="md"
+                          stickerId={
+                            normalizeId(tr.toEmail) === currentUserEmail
+                              ? user?.avatarSticker || tr.toSticker
+                              : tr.toSticker
+                          }
+                        />
+                        <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
+                          {tr.toName}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#24664E]">
+                          Recipient
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {!isPendingConfirmation && isSender && (
+                        <button
+                          type="button"
+                          disabled={isPaying}
+                          onClick={() => handleMarkPaid(tr)}
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#285B66] hover:bg-[#1d454e] disabled:opacity-60 text-[#FFFCF5] font-label text-xs sm:text-sm font-bold py-3 transition cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {isPaying ? 'Recording Payment...' : 'Mark as Paid'}
+                          </span>
+                        </button>
+                      )}
+
+                      {!isPendingConfirmation && !isSender && (
+                        <div className="w-full rounded-2xl bg-[#F4E8D3]/70 text-[#285B66]/80 font-label text-xs font-semibold py-3 px-4 text-center">
+                          Awaiting payment from {tr.fromName}
+                        </div>
+                      )}
+
+                      {isPendingConfirmation && isReceiver && (
+                        <button
+                          type="button"
+                          disabled={isConfirming}
+                          onClick={() => handleConfirmReceipt(tr)}
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#24664E] hover:bg-[#1b4f3c] disabled:opacity-60 text-[#FFFCF5] font-label text-xs sm:text-sm font-bold py-3 transition cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {isConfirming
+                              ? 'Confirming Receipt...'
+                              : 'Confirm Receipt'}
+                          </span>
+                        </button>
+                      )}
+
+                      {isPendingConfirmation && !isReceiver && (
+                        <div className="w-full rounded-2xl bg-[#F8E9A9]/65 text-[#6B5400] font-label text-xs font-semibold py-3 px-4 text-center">
+                          {isSender
+                            ? `Payment sent • Awaiting confirmation from ${tr.toName}`
+                            : `Awaiting receipt confirmation from ${tr.toName}`}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
             </AnimatePresence>
           </div>
         )}
@@ -373,7 +543,7 @@ export default function SmartSettlementPage() {
                 <AvatarSticker
                   size="md"
                   stickerId={
-                    b.email === user?.email
+                    normalizeId(b.email) === currentUserEmail
                       ? user?.avatarSticker || b.avatarSticker
                       : b.avatarSticker
                   }
@@ -385,11 +555,15 @@ export default function SmartSettlementPage() {
               <div className="space-y-1 text-xs font-medium text-[#285B66]/75">
                 <div className="flex justify-between">
                   <span>Total Paid</span>
-                  <span className="font-bold text-[#285B66]">{formatINR(b.paid)}</span>
+                  <span className="font-bold text-[#285B66]">
+                    {formatINR(b.paid)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span>Total Share</span>
-                  <span className="font-bold text-[#285B66]">{formatINR(b.share)}</span>
+                  <span className="font-bold text-[#285B66]">
+                    {formatINR(b.share)}
+                  </span>
                 </div>
                 <div className="pt-2 border-t border-[#F4E8D3] flex justify-between font-label font-bold">
                   <span>Net</span>
@@ -418,9 +592,14 @@ export default function SmartSettlementPage() {
       {/* Completed Settlements Log */}
       {groupCompletedSettlements.length > 0 && (
         <section>
-          <h3 className="font-heading text-xl font-bold text-[#285B66] mb-3">
-            Completed Settlements
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1 mb-3">
+            <h3 className="font-heading text-xl font-bold text-[#285B66]">
+              Completed Settlements
+            </h3>
+            <p className="text-xs text-[#285B66]/65">
+              Verified transfers confirmed by the recipient.
+            </p>
+          </div>
           <div className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 divide-y divide-[#F4E8D3] shadow-xs overflow-hidden">
             {groupCompletedSettlements.map((st) => (
               <div

@@ -1,27 +1,129 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { equibalanceApi, getAuthToken, setAuthToken } from '../services/api';
 
 const EquiBalanceContext = createContext(null);
 
 const STICKER_STORAGE_KEY = 'equibalance_user_stickers';
+const COVERS_STORAGE_KEY = 'equibalance_group_covers';
+const KNOWN_USERS_KEY = 'equibalance_known_users';
 
-function getSavedStickers() {
+export const COVER_PRESETS = [
+  {
+    id: 'goa-palms',
+    label: 'Goa Palms',
+    category: 'Travel',
+    url: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'turquoise-bay',
+    label: 'Turquoise Bay',
+    category: 'Travel',
+    url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'cliff-villa',
+    label: 'Cliff Stay',
+    category: 'Accommodation',
+    url: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'beach-shack',
+    label: 'Beach Shack',
+    category: 'Food',
+    url: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'night-market',
+    label: 'Night Bazaar',
+    category: 'Shopping',
+    url: 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'mountain-road',
+    label: 'Ghat Drive',
+    category: 'Travel',
+    url: 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'sunset-cafe',
+    label: 'Sunset Cafe',
+    category: 'Food',
+    url: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    id: 'pool-resort',
+    label: 'Poolside',
+    category: 'Accommodation',
+    url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1000&q=80',
+  },
+];
+
+const DEFAULT_AVATAR =
+  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80';
+
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function readJson(key, fallback) {
   try {
-    return JSON.parse(localStorage.getItem(STICKER_STORAGE_KEY) || '{}');
+    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
   } catch {
-    return {};
+    return fallback;
   }
 }
 
 function getStickerForUser(userKey) {
-  const map = getSavedStickers();
-  return map[String(userKey)] || 'woman-classic';
+  const map = readJson(STICKER_STORAGE_KEY, {});
+  const normalized = normalizeEmail(userKey);
+  return map[normalized] || map[String(userKey)] || 'woman-classic';
 }
 
 function saveStickerForUser(userKey, stickerId) {
-  const map = getSavedStickers();
-  map[String(userKey)] = stickerId;
+  if (!userKey) return;
+  const map = readJson(STICKER_STORAGE_KEY, {});
+  map[normalizeEmail(userKey)] = stickerId;
   localStorage.setItem(STICKER_STORAGE_KEY, JSON.stringify(map));
+}
+
+function getCoverMap() {
+  return readJson(COVERS_STORAGE_KEY, {});
+}
+
+function saveCoverForGroup(groupId, coverUrl) {
+  if (!groupId || !coverUrl) return;
+  const map = getCoverMap();
+  map[String(groupId)] = coverUrl;
+  localStorage.setItem(COVERS_STORAGE_KEY, JSON.stringify(map));
+}
+
+function recordKnownUsers(entries = []) {
+  const current = readJson(KNOWN_USERS_KEY, []);
+  const byEmail = new Map(
+    current.map((u) => [normalizeEmail(u.email), u])
+  );
+  for (const item of entries) {
+    if (!item?.email) continue;
+    const key = normalizeEmail(item.email);
+    const prev = byEmail.get(key) || {};
+    byEmail.set(key, {
+      id: item.id ?? prev.id ?? key,
+      name: item.name || prev.name || key,
+      email: item.email.trim(),
+      avatarSticker:
+        item.avatarSticker || prev.avatarSticker || getStickerForUser(key),
+    });
+  }
+  const next = Array.from(byEmail.values());
+  localStorage.setItem(KNOWN_USERS_KEY, JSON.stringify(next));
+  return next;
 }
 
 export function toPaise(val) {
@@ -43,10 +145,23 @@ export function formatINR(amount) {
   }).format(num);
 }
 
-export function computeShares({ amount, splitType = 'EQUAL', participantIds = [], customShares = {} }) {
+export function computeShares({
+  amount,
+  splitType = 'EQUAL',
+  participantIds = [],
+  customShares = {},
+}) {
   const totalPaise = toPaise(amount);
-  if (totalPaise <= 0 || !Array.isArray(participantIds) || participantIds.length === 0) {
-    return { valid: false, error: 'Enter a valid amount and select at least one participant.', shares: {} };
+  if (
+    totalPaise <= 0 ||
+    !Array.isArray(participantIds) ||
+    participantIds.length === 0
+  ) {
+    return {
+      valid: false,
+      error: 'Enter a valid amount and select at least one participant.',
+      shares: {},
+    };
   }
 
   if (splitType === 'CUSTOM' || splitType === 'EXACT') {
@@ -54,7 +169,13 @@ export function computeShares({ amount, splitType = 'EQUAL', participantIds = []
     const shares = {};
     for (const id of participantIds) {
       const p = toPaise(customShares[id] ?? 0);
-      if (p < 0) return { valid: false, error: 'Shares cannot be negative.', shares: {} };
+      if (p < 0) {
+        return {
+          valid: false,
+          error: 'Shares cannot be negative.',
+          shares: {},
+        };
+      }
       shares[id] = fromPaise(p);
       sum += p;
     }
@@ -82,15 +203,12 @@ export function computeShares({ amount, splitType = 'EQUAL', participantIds = []
   return { valid: true, error: null, shares };
 }
 
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80';
-
-const COVER_BY_CATEGORY = {
-  Travel: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1000&q=80',
-  Food: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80',
-  Accommodation: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?auto=format&fit=crop&w=1000&q=80',
-  Shopping: 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1000&q=80',
-};
+function resolveCoverImage(spaceId, category) {
+  const covers = getCoverMap();
+  if (covers[String(spaceId)]) return covers[String(spaceId)];
+  const preset = COVER_PRESETS.find((p) => p.category === category);
+  return preset ? preset.url : COVER_PRESETS[0].url;
+}
 
 function mapSpaceFromBackend(space) {
   const category = space.category || 'Travel';
@@ -99,9 +217,11 @@ function mapSpaceFromBackend(space) {
     name: space.name,
     description: space.description || 'Shared group expenses & trip balances',
     category,
-    coverImage: COVER_BY_CATEGORY[category] || COVER_BY_CATEGORY.Travel,
+    coverImage: resolveCoverImage(space.id, category),
     status: 'Active',
-    createdAt: space.createdAt ? new Date(space.createdAt).toLocaleDateString('en-IN') : 'Today',
+    createdAt: space.createdAt
+      ? new Date(space.createdAt).toLocaleDateString('en-IN')
+      : 'Today',
     members: (space.members || []).map((m) => ({
       id: String(m.userId),
       userId: m.userId,
@@ -127,7 +247,10 @@ function mapExpenseFromBackend(exp) {
     splitType: exp.splitType === 'EQUAL' ? 'EQUAL' : 'CUSTOM',
     participantIds: (exp.splits || []).map((s) => String(s.userId)),
     customShares: Object.fromEntries(
-      (exp.splits || []).map((s) => [String(s.userId), Number(s.shareAmount || 0)])
+      (exp.splits || []).map((s) => [
+        String(s.userId),
+        Number(s.shareAmount || 0),
+      ])
     ),
     notes: exp.description || '',
   };
@@ -165,20 +288,58 @@ export function EquiBalanceProvider({ children }) {
       avatarSticker: 'woman-classic',
     };
   });
-  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getAuthToken()));
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    Boolean(getAuthToken())
+  );
   const [groups, setGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [expenses, setExpenses] = useState([]);
   const [settlements, setSettlements] = useState([]);
   const [settlementSummary, setSettlementSummary] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [knownUsers, setKnownUsers] = useState(() =>
+    readJson(KNOWN_USERS_KEY, [])
+  );
 
   const activeGroup = useMemo(
-    () => groups.find((g) => g.id === String(selectedGroupId)) || groups[0] || null,
+    () =>
+      groups.find((g) => g.id === String(selectedGroupId)) || groups[0] || null,
     [groups, selectedGroupId]
   );
 
-  // Load spaces for authenticated user
+  const scopedExpenses = useMemo(() => {
+    const allowedIds = new Set(groups.map((g) => String(g.id)));
+    return expenses.filter((e) => allowedIds.has(String(e.groupId)));
+  }, [expenses, groups]);
+
+  const scopedSettlements = useMemo(() => {
+    const allowedIds = new Set(groups.map((g) => String(g.id)));
+    return settlements.filter((s) => allowedIds.has(String(s.groupId)));
+  }, [settlements, groups]);
+
+  const resolveMemberSticker = useCallback(
+    (email, fallbackSticker) => {
+      const key = normalizeEmail(email);
+      if (key && key === normalizeEmail(user?.email) && user?.avatarSticker) {
+        return user.avatarSticker;
+      }
+      if (key) {
+        const saved = getStickerForUser(key);
+        if (saved) return saved;
+      }
+      return fallbackSticker || 'woman-classic';
+    },
+    [user?.email, user?.avatarSticker]
+  );
+
+  const clearAccountState = useCallback(() => {
+    setGroups([]);
+    setSelectedGroupId('');
+    setExpenses([]);
+    setSettlements([]);
+    setSettlementSummary(null);
+  }, []);
+
   const refreshSpaces = useCallback(async () => {
     if (!getAuthToken()) return [];
     setLoading(true);
@@ -186,25 +347,41 @@ export function EquiBalanceProvider({ children }) {
       const data = await equibalanceApi.getMySpaces();
       const mapped = (data || []).map(mapSpaceFromBackend);
       setGroups(mapped);
-      if (mapped.length > 0 && !selectedGroupId) {
-        setSelectedGroupId(mapped[0].id);
+
+      const discovered = mapped.flatMap((g) =>
+        g.members.map((m) => ({
+          id: m.id,
+          name: m.name,
+          email: m.email,
+          avatarSticker: m.avatarSticker,
+        }))
+      );
+      setKnownUsers(recordKnownUsers(discovered));
+
+      if (mapped.length > 0) {
+        setSelectedGroupId((prev) =>
+          mapped.some((g) => g.id === String(prev)) ? String(prev) : mapped[0].id
+        );
+      } else {
+        setSelectedGroupId('');
+        setExpenses([]);
+        setSettlements([]);
       }
       return mapped;
     } finally {
       setLoading(false);
     }
-  }, [selectedGroupId]);
+  }, []);
 
-  // Refresh a single space's details (including latest members list)
   const refreshSpaceDetails = useCallback(async (spaceId) => {
     if (!getAuthToken() || !spaceId) return null;
     const updated = await equibalanceApi.getSpaceDetails(spaceId);
     const mapped = mapSpaceFromBackend(updated);
     setGroups((prev) => prev.map((g) => (g.id === mapped.id ? mapped : g)));
+    setKnownUsers(recordKnownUsers(mapped.members));
     return mapped;
   }, []);
 
-  // Load expenses & settlement summary for a space
   const refreshSpaceData = useCallback(async (spaceId) => {
     if (!getAuthToken() || !spaceId) return;
     try {
@@ -233,8 +410,10 @@ export function EquiBalanceProvider({ children }) {
   useEffect(() => {
     if (isAuthenticated) {
       refreshSpaces();
+    } else {
+      clearAccountState();
     }
-  }, [isAuthenticated, refreshSpaces]);
+  }, [isAuthenticated, refreshSpaces, clearAccountState]);
 
   useEffect(() => {
     if (isAuthenticated && selectedGroupId) {
@@ -242,8 +421,8 @@ export function EquiBalanceProvider({ children }) {
     }
   }, [isAuthenticated, selectedGroupId, refreshSpaceData]);
 
-  // Auth actions matching AuthController
   async function login({ email, password }) {
+    clearAccountState();
     const auth = await equibalanceApi.login({ email, password });
     setAuthToken(auth.token);
     const stickerId = getStickerForUser(auth.email);
@@ -256,12 +435,14 @@ export function EquiBalanceProvider({ children }) {
       avatarSticker: stickerId,
     };
     localStorage.setItem('equibalance_user', JSON.stringify(nextUser));
+    setKnownUsers(recordKnownUsers([nextUser]));
     setUser(nextUser);
     setIsAuthenticated(true);
     return nextUser;
   }
 
   async function register({ fullName, email, password, avatarSticker }) {
+    clearAccountState();
     const auth = await equibalanceApi.register({ fullName, email, password });
     setAuthToken(auth.token);
     const chosenSticker = avatarSticker || 'woman-classic';
@@ -275,6 +456,7 @@ export function EquiBalanceProvider({ children }) {
       avatarSticker: chosenSticker,
     };
     localStorage.setItem('equibalance_user', JSON.stringify(nextUser));
+    setKnownUsers(recordKnownUsers([nextUser]));
     setUser(nextUser);
     setIsAuthenticated(true);
     return nextUser;
@@ -286,19 +468,22 @@ export function EquiBalanceProvider({ children }) {
     }
     const nextUser = { ...user, avatarSticker: stickerId };
     localStorage.setItem('equibalance_user', JSON.stringify(nextUser));
+    setKnownUsers(recordKnownUsers([nextUser]));
     setUser(nextUser);
     setGroups((prev) =>
       prev.map((g) => ({
         ...g,
         members: g.members.map((m) =>
-          m.email === user.email ? { ...m, avatarSticker: stickerId } : m
+          normalizeEmail(m.email) === normalizeEmail(user.email)
+            ? { ...m, avatarSticker: stickerId }
+            : m
         ),
       }))
     );
   }
 
   function updateProfileDetails({ name, email, avatarSticker }) {
-    const prevEmail = user?.email;
+    const prevEmail = normalizeEmail(user?.email);
     const nextEmail = (email ?? user?.email ?? '').trim();
     const nextName = (name ?? user?.name ?? '').trim() || user?.name;
     const nextSticker = avatarSticker || user?.avatarSticker || 'man-classic';
@@ -314,16 +499,23 @@ export function EquiBalanceProvider({ children }) {
       avatarSticker: nextSticker,
     };
     localStorage.setItem('equibalance_user', JSON.stringify(nextUser));
+    setKnownUsers(recordKnownUsers([nextUser]));
     setUser(nextUser);
 
     setGroups((prev) =>
       prev.map((g) => ({
         ...g,
-        members: g.members.map((m) =>
-          m.email === prevEmail || m.email === nextEmail
-            ? { ...m, name: nextName, email: nextEmail, avatarSticker: nextSticker }
-            : m
-        ),
+        members: g.members.map((m) => {
+          const mKey = normalizeEmail(m.email);
+          return mKey === prevEmail || mKey === normalizeEmail(nextEmail)
+            ? {
+                ...m,
+                name: nextName,
+                email: nextEmail,
+                avatarSticker: nextSticker,
+              }
+            : m;
+        }),
       }))
     );
   }
@@ -358,35 +550,120 @@ export function EquiBalanceProvider({ children }) {
       avatarSticker: 'woman-classic',
     });
     setIsAuthenticated(false);
-    setGroups([]);
-    setExpenses([]);
-    setSettlements([]);
-    setSettlementSummary(null);
-    setSelectedGroupId('');
+    clearAccountState();
   }
 
-  // Space creation matching CreateSpaceRequest
-  async function createGroup({ name, description, category }) {
+  async function createGroup({
+    name,
+    description,
+    category,
+    coverImage,
+    memberEmails = [],
+  }) {
     const created = await equibalanceApi.createSpace({
       name: name.trim(),
       description: description?.trim() || '',
       category: category || 'Travel',
     });
-    const mapped = mapSpaceFromBackend(created);
+
+    if (coverImage) {
+      saveCoverForGroup(created.id, coverImage);
+    }
+
+    let latestSpace = created;
+    const uniqueEmails = Array.from(
+      new Set(
+        (memberEmails || [])
+          .map((e) => normalizeEmail(e))
+          .filter((e) => e && e !== normalizeEmail(user?.email))
+      )
+    );
+
+    for (const email of uniqueEmails) {
+      try {
+        latestSpace = await equibalanceApi.addMember(created.id, { email });
+      } catch (err) {
+        console.warn(`Could not add member ${email}:`, err);
+      }
+    }
+
+    const mapped = mapSpaceFromBackend(latestSpace);
+    if (coverImage) mapped.coverImage = coverImage;
+
     setGroups((prev) => [mapped, ...prev]);
     setSelectedGroupId(mapped.id);
+    setKnownUsers(recordKnownUsers(mapped.members));
     return mapped;
   }
 
-  // Add member matching AddMemberRequest
+  async function deleteGroup(spaceId) {
+    const idStr = String(spaceId);
+    if (equibalanceApi.deleteSpace) {
+      await equibalanceApi.deleteSpace(spaceId);
+    }
+
+    const covers = getCoverMap();
+    delete covers[idStr];
+    localStorage.setItem(COVERS_STORAGE_KEY, JSON.stringify(covers));
+
+    setGroups((prev) => {
+      const remaining = prev.filter((g) => String(g.id) !== idStr);
+      setSelectedGroupId((curr) =>
+        String(curr) === idStr ? remaining[0]?.id || '' : curr
+      );
+      return remaining;
+    });
+    setExpenses((prev) => prev.filter((e) => String(e.groupId) !== idStr));
+    setSettlements((prev) => prev.filter((s) => String(s.groupId) !== idStr));
+  }
+
+  async function updateGroupCover(spaceId, coverImage) {
+    saveCoverForGroup(spaceId, coverImage);
+    setGroups((prev) =>
+      prev.map((g) => (g.id === String(spaceId) ? { ...g, coverImage } : g))
+    );
+  }
+
   async function addMemberToGroup(spaceId, email) {
-    const updated = await equibalanceApi.addMember(spaceId, { email: email.trim() });
+    const updated = await equibalanceApi.addMember(spaceId, {
+      email: email.trim(),
+    });
     const mapped = mapSpaceFromBackend(updated);
     setGroups((prev) => prev.map((g) => (g.id === mapped.id ? mapped : g)));
+    setKnownUsers(recordKnownUsers(mapped.members));
     return mapped;
   }
 
-  // Expense creation matching CreateExpenseRequest
+  async function removeMemberFromGroup(spaceId, memberIdOrEmail) {
+    const idStr = String(spaceId);
+    if (equibalanceApi.removeMember) {
+      const updated = await equibalanceApi.removeMember(
+        spaceId,
+        memberIdOrEmail
+      );
+      if (updated?.members) {
+        const mapped = mapSpaceFromBackend(updated);
+        setGroups((prev) => prev.map((g) => (g.id === mapped.id ? mapped : g)));
+        return mapped;
+      }
+    }
+
+    let updatedGroup = null;
+    setGroups((prev) =>
+      prev.map((g) => {
+        if (String(g.id) !== idStr) return g;
+        const nextMembers = (g.members || []).filter(
+          (m) =>
+            String(m.id) !== String(memberIdOrEmail) &&
+            normalizeEmail(m.email) !== normalizeEmail(memberIdOrEmail)
+        );
+        updatedGroup = { ...g, members: nextMembers };
+        return updatedGroup;
+      })
+    );
+    return updatedGroup;
+  }
+
   async function addExpense(newExpense) {
     const spaceId = Number(newExpense.groupId || selectedGroupId);
     const payload = {
@@ -416,8 +693,13 @@ export function EquiBalanceProvider({ children }) {
     return mapped;
   }
 
-  // Mark settlement paid & refresh balances from MySQL
-  async function markSettlementCompleted(_settlementId, groupId, _fromId, toId, amount) {
+  async function markSettlementCompleted(
+    _settlementId,
+    groupId,
+    _fromId,
+    toId,
+    amount
+  ) {
     const spaceId = Number(groupId || selectedGroupId);
     const record = await equibalanceApi.markSettlementPaid(spaceId, {
       payeeUserId: Number(toId),
@@ -429,7 +711,10 @@ export function EquiBalanceProvider({ children }) {
 
   async function confirmSettlement(groupId, settlementId) {
     const spaceId = Number(groupId || selectedGroupId);
-    const record = await equibalanceApi.confirmSettlement(spaceId, Number(settlementId));
+    const record = await equibalanceApi.confirmSettlement(
+      spaceId,
+      Number(settlementId)
+    );
     await refreshSpaceData(spaceId);
     return mapSettlementFromBackend(record);
   }
@@ -444,9 +729,11 @@ export function EquiBalanceProvider({ children }) {
     activeGroup,
     selectedGroupId,
     setSelectedGroupId,
-    expenses,
-    settlements,
+    expenses: scopedExpenses,
+    settlements: scopedSettlements,
     settlementSummary,
+    knownUsers,
+    resolveMemberSticker,
     login,
     register,
     updateProfileSticker,
@@ -458,7 +745,10 @@ export function EquiBalanceProvider({ children }) {
     refreshSpaceData,
     addExpense,
     createGroup,
+    deleteGroup,
+    updateGroupCover,
     addMemberToGroup,
+    removeMemberFromGroup,
     markSettlementCompleted,
     confirmSettlement,
   };
@@ -472,6 +762,8 @@ export function EquiBalanceProvider({ children }) {
 
 export function useEquiBalance() {
   const ctx = useContext(EquiBalanceContext);
-  if (!ctx) throw new Error('useEquiBalance must be used inside EquiBalanceProvider');
+  if (!ctx) {
+    throw new Error('useEquiBalance must be used inside EquiBalanceProvider');
+  }
   return ctx;
 }

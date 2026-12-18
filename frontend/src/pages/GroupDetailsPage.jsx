@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -13,6 +13,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import AvatarSticker from '../components/AvatarSticker';
 import {
   useEquiBalance,
   formatINR,
@@ -21,31 +22,73 @@ import {
   fromPaise,
 } from '../context/EquiBalanceContext';
 
+const STICKER_POOL = [
+  'woman-classic',
+  'man-classic',
+  'woman-glasses',
+  'man-beard',
+  'woman-bun',
+  'man-cap',
+];
+
+function getMemberSticker(member, index, user, resolveMemberSticker) {
+  const email = (member?.email || '').trim().toLowerCase();
+  const rawSticker = member?.avatarSticker || member?.avatar;
+
+  if (rawSticker && !String(rawSticker).startsWith('http') && rawSticker !== 'woman-classic') {
+    return rawSticker;
+  }
+
+  if (email && user?.email && email === user.email.trim().toLowerCase()) {
+    return user.avatarSticker || 'woman-classic';
+  }
+
+  if (typeof resolveMemberSticker === 'function' && email) {
+    const resolved = resolveMemberSticker(email, null);
+    if (resolved && resolved !== 'woman-classic') return resolved;
+  }
+
+  const seed = email || String(member?.id ?? member?.name ?? index);
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return STICKER_POOL[(hash + index) % STICKER_POOL.length];
+}
+
 export default function GroupDetailsPage() {
   const { groupId } = useParams();
   const {
+    user,
     groups,
     expenses,
     settlements,
+    resolveMemberSticker,
     setSelectedGroupId,
   } = useEquiBalance();
 
   const [activeTab, setActiveTab] = useState('expenses'); // 'expenses' | 'members' | 'settlement'
 
   const group = useMemo(() => {
-    const found = groups.find((g) => g.id === groupId) || groups[0];
-    if (found) setSelectedGroupId(found.id);
+    const found =
+      groups.find((g) => String(g.id) === String(groupId)) || groups[0];
     return found;
-  }, [groups, groupId, setSelectedGroupId]);
+  }, [groups, groupId]);
+
+  useEffect(() => {
+    if (group?.id) {
+      setSelectedGroupId(group.id);
+    }
+  }, [group?.id, setSelectedGroupId]);
 
   const groupExpenses = useMemo(
-    () => expenses.filter((e) => e.groupId === group?.id),
-    [expenses, group]
+    () => expenses.filter((e) => String(e.groupId) === String(group?.id)),
+    [expenses, group?.id]
   );
 
   const groupSettlements = useMemo(
-    () => settlements.filter((s) => s.groupId === group?.id),
-    [settlements, group]
+    () => settlements.filter((s) => String(s.groupId) === String(group?.id)),
+    [settlements, group?.id]
   );
 
   const totalSpent = useMemo(
@@ -91,17 +134,18 @@ export default function GroupDetailsPage() {
       }
     }
 
-    return (group?.members || []).map((m) => {
+    return (group?.members || []).map((m, idx) => {
       const p = paid[m.id] || 0;
       const s = share[m.id] || 0;
       return {
         ...m,
+        stickerId: getMemberSticker(m, idx, user, resolveMemberSticker),
         paid: fromPaise(p),
         share: fromPaise(s),
         net: fromPaise(p - s),
       };
     });
-  }, [group, groupExpenses]);
+  }, [group, groupExpenses, user, resolveMemberSticker]);
 
   if (!group) {
     return (
@@ -224,14 +268,14 @@ export default function GroupDetailsPage() {
         </div>
 
         <div className="flex -space-x-2.5">
-          {group.members.map((m) => (
-            <img
-              key={m.id}
-              src={m.avatar}
-              alt={m.name}
+          {memberStats.map((m) => (
+            <div
+              key={m.id || m.email}
               title={m.name}
-              className="w-9 h-9 rounded-full object-cover border-2 border-[#FFFCF5] shadow-xs"
-            />
+              className="rounded-full border-2 border-[#FFFCF5] shadow-xs"
+            >
+              <AvatarSticker size="sm" stickerId={m.stickerId} />
+            </div>
           ))}
         </div>
       </div>
@@ -288,14 +332,12 @@ export default function GroupDetailsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {memberStats.map((m) => (
             <div
-              key={m.id}
+              key={m.id || m.email}
               className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 p-5 text-center shadow-xs"
             >
-              <img
-                src={m.avatar}
-                alt={m.name}
-                className="w-14 h-14 rounded-full object-cover border-2 border-[#8CCED5] mx-auto mb-3"
-              />
+              <div className="w-14 h-14 rounded-full border-2 border-[#8CCED5] mx-auto mb-3 flex items-center justify-center overflow-hidden">
+                <AvatarSticker size="md" stickerId={m.stickerId} />
+              </div>
               <h3 className="font-heading text-lg font-bold text-[#285B66]">
                 {m.name}
               </h3>

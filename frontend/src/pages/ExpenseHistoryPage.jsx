@@ -13,6 +13,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import AvatarSticker from '../components/AvatarSticker';
 import {
   useEquiBalance,
   formatINR,
@@ -48,6 +49,7 @@ function CategoryIcon({ category }) {
 
 export default function ExpenseHistoryPage() {
   const {
+    user,
     groups,
     expenses,
     selectedGroupId,
@@ -59,11 +61,22 @@ export default function ExpenseHistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedExpense, setSelectedExpense] = useState(null);
 
+  const allowedGroupIds = useMemo(
+    () => new Set((groups || []).map((g) => String(g.id))),
+    [groups]
+  );
+
+  const scopedExpenses = useMemo(
+    () =>
+      (expenses || []).filter((exp) => allowedGroupIds.has(String(exp.groupId))),
+    [expenses, allowedGroupIds]
+  );
+
   const memberLookup = useMemo(() => {
     const map = {};
     for (const g of groups) {
       for (const m of g.members || []) {
-        map[m.id] = m;
+        map[String(m.id)] = m;
       }
     }
     return map;
@@ -71,19 +84,21 @@ export default function ExpenseHistoryPage() {
 
   const groupLookup = useMemo(() => {
     const map = {};
-    for (const g of groups) map[g.id] = g;
+    for (const g of groups) map[String(g.id)] = g;
     return map;
   }, [groups]);
 
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((exp) => {
+    return scopedExpenses.filter((exp) => {
       const matchesGroup =
-        groupFilter === 'ALL' || exp.groupId === groupFilter;
+        groupFilter === 'ALL' || String(exp.groupId) === String(groupFilter);
       const matchesCategory =
         categoryFilter === 'All' || exp.category === categoryFilter;
       const q = searchQuery.trim().toLowerCase();
-      const payerName = memberLookup[exp.paidById]?.name?.toLowerCase() || '';
-      const groupName = groupLookup[exp.groupId]?.name?.toLowerCase() || '';
+      const payerName =
+        memberLookup[String(exp.paidById)]?.name?.toLowerCase() || '';
+      const groupName =
+        groupLookup[String(exp.groupId)]?.name?.toLowerCase() || '';
       const matchesSearch =
         !q ||
         exp.name.toLowerCase().includes(q) ||
@@ -93,7 +108,14 @@ export default function ExpenseHistoryPage() {
 
       return matchesGroup && matchesCategory && matchesSearch;
     });
-  }, [expenses, groupFilter, categoryFilter, searchQuery, memberLookup, groupLookup]);
+  }, [
+    scopedExpenses,
+    groupFilter,
+    categoryFilter,
+    searchQuery,
+    memberLookup,
+    groupLookup,
+  ]);
 
   return (
     <AppLayout>
@@ -166,16 +188,16 @@ export default function ExpenseHistoryPage() {
             No transactions match your filters
           </p>
           <p className="text-sm text-[#285B66]/70 mt-1">
-            Try switching categories or clearing the search box.
+            Try switching categories, clearing the search box, or creating a group.
           </p>
         </div>
       ) : (
         <div className="relative pl-6 sm:pl-8 space-y-4 before:content-[''] before:absolute before:left-2.5 sm:before:left-3.5 before:top-2 before:bottom-2 before:w-[2px] before:bg-[#8CCED5]/50">
           {filteredExpenses.map((exp, idx) => {
-            const payer = memberLookup[exp.paidById];
-            const grp = groupLookup[exp.groupId];
+            const payer = memberLookup[String(exp.paidById)];
+            const grp = groupLookup[String(exp.groupId)];
             const participantNames = (exp.participantIds || [])
-              .map((id) => memberLookup[id]?.name || id)
+              .map((id) => memberLookup[String(id)]?.name || id)
               .join(', ');
 
             return (
@@ -208,14 +230,31 @@ export default function ExpenseHistoryPage() {
                         )}
                       </div>
 
-                      <p className="text-xs text-[#285B66]/70 mt-1">
-                        <span className="font-semibold text-[#285B66]">{exp.date}</span>{' '}
-                        • Paid by{' '}
-                        <strong className="text-[#285B66]">
-                          {payer?.name || exp.paidById}
-                        </strong>{' '}
-                        • Split among {participantNames}
-                      </p>
+                      <div className="text-xs text-[#285B66]/70 mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#285B66]">
+                          {exp.date}
+                        </span>
+                        <span>• Paid by</span>
+                        {payer && (
+                          <span className="inline-flex items-center gap-1 font-bold text-[#285B66]">
+                            <AvatarSticker
+                              size="xs"
+                              stickerId={
+                                payer.email === user?.email
+                                  ? user?.avatarSticker || payer.avatarSticker
+                                  : payer.avatarSticker
+                              }
+                            />
+                            <span>{payer.name}</span>
+                          </span>
+                        )}
+                        {!payer && (
+                          <strong className="text-[#285B66]">
+                            {exp.paidById}
+                          </strong>
+                        )}
+                        <span>• Split among {participantNames}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -257,31 +296,42 @@ export default function ExpenseHistoryPage() {
 
             <div className="space-y-2.5 text-sm text-[#285B66]/85 mb-4">
               <div className="flex justify-between">
-                <span className="font-label font-semibold text-[#285B66]/65">Amount</span>
+                <span className="font-label font-semibold text-[#285B66]/65">
+                  Amount
+                </span>
                 <span className="font-heading font-bold text-lg text-[#285B66]">
                   {formatINR(selectedExpense.amount)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="font-label font-semibold text-[#285B66]/65">Date</span>
+                <span className="font-label font-semibold text-[#285B66]/65">
+                  Date
+                </span>
                 <span className="inline-flex items-center gap-1 font-semibold">
                   <Calendar className="w-3.5 h-3.5" />
                   {selectedExpense.date}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="font-label font-semibold text-[#285B66]/65">Paid By</span>
+                <span className="font-label font-semibold text-[#285B66]/65">
+                  Paid By
+                </span>
                 <span className="font-bold">
-                  {memberLookup[selectedExpense.paidById]?.name || selectedExpense.paidById}
+                  {memberLookup[String(selectedExpense.paidById)]?.name ||
+                    selectedExpense.paidById}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="font-label font-semibold text-[#285B66]/65">Category</span>
+                <span className="font-label font-semibold text-[#285B66]/65">
+                  Category
+                </span>
                 <span className="font-bold">{selectedExpense.category}</span>
               </div>
               {selectedExpense.notes && (
                 <div className="pt-2 border-t border-[#F4E8D3]">
-                  <p className="text-xs text-[#285B66]/75">{selectedExpense.notes}</p>
+                  <p className="text-xs text-[#285B66]/75">
+                    {selectedExpense.notes}
+                  </p>
                 </div>
               )}
             </div>
@@ -304,7 +354,7 @@ export default function ExpenseHistoryPage() {
                     key={pid}
                     className="flex justify-between text-xs font-semibold text-[#285B66]"
                   >
-                    <span>{memberLookup[pid]?.name || pid}</span>
+                    <span>{memberLookup[String(pid)]?.name || pid}</span>
                     <span>{formatINR(calc.shares[pid] || 0)}</span>
                   </div>
                 ));

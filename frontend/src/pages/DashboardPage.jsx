@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -23,48 +24,80 @@ export default function DashboardPage() {
   const { user, groups, expenses, settlements, setSelectedGroupId } =
     useEquiBalance();
 
-  // Compute live Total Spending, You Owe, and You Are Owed for current user ('renuka')
-  const currentUserId = 'renuka';
-  const totalSpendingPaise = expenses.reduce(
-    (sum, exp) => sum + toPaise(exp.amount),
-    0
+  const currentUserId = String(user?.userId ?? user?.id ?? '');
+
+  // Strictly scope expenses & settlements to the logged-in user's groups
+  const allowedGroupIds = useMemo(
+    () => new Set((groups || []).map((g) => String(g.id))),
+    [groups]
   );
 
-  let youOwePaise = 0;
-  let youAreOwedPaise = 0;
+  const scopedExpenses = useMemo(
+    () =>
+      (expenses || []).filter((exp) => allowedGroupIds.has(String(exp.groupId))),
+    [expenses, allowedGroupIds]
+  );
 
-  for (const st of settlements) {
-    if (st.status === 'COMPLETED') continue;
-    const amt = toPaise(st.amount);
-    if (st.fromId === currentUserId) youOwePaise += amt;
-    if (st.toId === currentUserId) youAreOwedPaise += amt;
-  }
+  const scopedSettlements = useMemo(
+    () =>
+      (settlements || []).filter((st) =>
+        allowedGroupIds.has(String(st.groupId))
+      ),
+    [settlements, allowedGroupIds]
+  );
 
-  // Fallback check if no explicit pending settlements exist
-  if (youOwePaise === 0 && youAreOwedPaise === 0 && expenses.length > 0) {
-    for (const exp of expenses) {
-      const calc = computeShares({
-        amount: exp.amount,
-        splitType: exp.splitType,
-        participantIds: exp.participantIds,
-        customShares: exp.customShares,
-      });
-      if (!calc.valid) continue;
-      if (exp.paidById === currentUserId) {
-        const myShare = toPaise(calc.shares[currentUserId] || 0);
-        youAreOwedPaise += Math.max(0, toPaise(exp.amount) - myShare);
-      } else if (exp.participantIds?.includes(currentUserId)) {
-        youOwePaise += toPaise(calc.shares[currentUserId] || 0);
+  const totalSpendingPaise = useMemo(
+    () => scopedExpenses.reduce((sum, exp) => sum + toPaise(exp.amount), 0),
+    [scopedExpenses]
+  );
+
+  const { youOwePaise, youAreOwedPaise } = useMemo(() => {
+    let owe = 0;
+    let owed = 0;
+
+    if (!currentUserId) {
+      return { youOwePaise: 0, youAreOwedPaise: 0 };
+    }
+
+    for (const st of scopedSettlements) {
+      if (st.status === 'COMPLETED') continue;
+      const amt = toPaise(st.amount);
+      if (String(st.fromId) === currentUserId) owe += amt;
+      if (String(st.toId) === currentUserId) owed += amt;
+    }
+
+    // Fallback check if no explicit pending settlements exist
+    if (owe === 0 && owed === 0 && scopedExpenses.length > 0) {
+      for (const exp of scopedExpenses) {
+        const calc = computeShares({
+          amount: exp.amount,
+          splitType: exp.splitType,
+          participantIds: exp.participantIds,
+          customShares: exp.customShares,
+        });
+        if (!calc.valid) continue;
+
+        const payerId = String(exp.paidById);
+        const participants = (exp.participantIds || []).map(String);
+
+        if (payerId === currentUserId) {
+          const myShare = toPaise(calc.shares[currentUserId] || 0);
+          owed += Math.max(0, toPaise(exp.amount) - myShare);
+        } else if (participants.includes(currentUserId)) {
+          owe += toPaise(calc.shares[currentUserId] || 0);
+        }
       }
     }
-  }
+
+    return { youOwePaise: owe, youAreOwedPaise: owed };
+  }, [currentUserId, scopedExpenses, scopedSettlements]);
 
   const getGroupTotal = (groupId) =>
-    expenses
-      .filter((e) => e.groupId === groupId)
+    scopedExpenses
+      .filter((e) => String(e.groupId) === String(groupId))
       .reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
-  const recentTransactions = expenses.slice(0, 4);
+  const recentTransactions = scopedExpenses.slice(0, 4);
 
   return (
     <AppLayout>
@@ -76,10 +109,10 @@ export default function DashboardPage() {
       >
         <div>
           <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[#285B66]">
-            Welcome back, {user.name}!
+            Welcome back, {user?.name || 'Guest'}!
           </h1>
           <p className="text-sm text-[#285B66]/75 mt-1">
-            Here&apos;s your Goa journey &amp; group balances at a glance.
+            Here&apos;s your trip overview &amp; group balances at a glance.
           </p>
         </div>
 
@@ -172,39 +205,50 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {groups.slice(0, 4).map((group) => (
-              <motion.button
-                key={group.id}
-                type="button"
-                whileHover={{ y: -4 }}
-                onClick={() => {
-                  setSelectedGroupId(group.id);
-                  navigate(`/groups/${group.id}`);
-                }}
-                className="text-left rounded-3xl overflow-hidden bg-[#FFFCF5] border border-[#285B66]/12 shadow-xs hover:shadow-md transition cursor-pointer"
-              >
-                <div className="h-28 w-full overflow-hidden">
-                  <img
-                    src={group.coverImage}
-                    alt={group.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-4">
-                  <h3 className="font-heading text-base font-bold text-[#285B66] truncate">
-                    {group.name}
-                  </h3>
-                  <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-[#285B66]/70">
-                    <span>{group.members.length} members</span>
-                    <span className="font-label font-bold text-[#285B66]">
-                      {formatINR(getGroupTotal(group.id))}
-                    </span>
+          {groups.length === 0 ? (
+            <div className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 p-6 text-center shadow-xs">
+              <p className="font-heading text-base font-bold text-[#285B66]">
+                No groups yet
+              </p>
+              <p className="text-xs text-[#285B66]/70 mt-1">
+                Create a new group to start splitting expenses with your squad.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {groups.slice(0, 4).map((group) => (
+                <motion.button
+                  key={group.id}
+                  type="button"
+                  whileHover={{ y: -4 }}
+                  onClick={() => {
+                    setSelectedGroupId(group.id);
+                    navigate(`/groups/${group.id}`);
+                  }}
+                  className="text-left rounded-3xl overflow-hidden bg-[#FFFCF5] border border-[#285B66]/12 shadow-xs hover:shadow-md transition cursor-pointer"
+                >
+                  <div className="h-28 w-full overflow-hidden">
+                    <img
+                      src={group.coverImage}
+                      alt={group.name}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
-                </div>
-              </motion.button>
-            ))}
-          </div>
+                  <div className="p-4">
+                    <h3 className="font-heading text-base font-bold text-[#285B66] truncate">
+                      {group.name}
+                    </h3>
+                    <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-[#285B66]/70">
+                      <span>{group.members.length} members</span>
+                      <span className="font-label font-bold text-[#285B66]">
+                        {formatINR(getGroupTotal(group.id))}
+                      </span>
+                    </div>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Recent Transactions */}
@@ -223,29 +267,35 @@ export default function DashboardPage() {
           </div>
 
           <div className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 divide-y divide-[#F4E8D3] shadow-xs overflow-hidden">
-            {recentTransactions.map((exp) => (
-              <div
-                key={exp.id}
-                className="p-4 flex items-center justify-between gap-3 hover:bg-[#F4E8D3]/30 transition"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-2xl bg-[#F8E9A9]/60 flex items-center justify-center text-[#285B66] shrink-0">
-                    <Receipt className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-label text-sm font-bold text-[#285B66] truncate">
-                      {exp.name}
-                    </p>
-                    <p className="text-xs text-[#285B66]/65">
-                      {exp.date} • {exp.category}
-                    </p>
-                  </div>
-                </div>
-                <span className="font-heading text-base font-bold text-[#285B66] shrink-0">
-                  {formatINR(exp.amount)}
-                </span>
+            {recentTransactions.length === 0 ? (
+              <div className="p-6 text-center text-xs sm:text-sm text-[#285B66]/70">
+                No transactions in your groups yet.
               </div>
-            ))}
+            ) : (
+              recentTransactions.map((exp) => (
+                <div
+                  key={exp.id}
+                  className="p-4 flex items-center justify-between gap-3 hover:bg-[#F4E8D3]/30 transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-[#F8E9A9]/60 flex items-center justify-center text-[#285B66] shrink-0">
+                      <Receipt className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-label text-sm font-bold text-[#285B66] truncate">
+                        {exp.name}
+                      </p>
+                      <p className="text-xs text-[#285B66]/65">
+                        {exp.date} • {exp.category}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-heading text-base font-bold text-[#285B66] shrink-0">
+                    {formatINR(exp.amount)}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
 
           <Link

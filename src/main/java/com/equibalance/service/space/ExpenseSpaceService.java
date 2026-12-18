@@ -13,8 +13,10 @@ import com.equibalance.repository.ActivityLogRepository;
 import com.equibalance.repository.ExpenseSpaceRepository;
 import com.equibalance.repository.SpaceMemberRepository;
 import com.equibalance.repository.UserRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,7 +91,7 @@ public class ExpenseSpaceService {
     @Transactional
     public ExpenseSpaceResponse addMember(String requesterEmail, Long spaceId, AddMemberRequest request) {
         User requester = findUserByEmail(requesterEmail);
-        ExpenseSpace space = verifyMembership(spaceId, requester.getId());
+        ExpenseSpace space = verifyAdmin(spaceId, requester.getId());
 
         if (request.getEmail() == null || request.getEmail().isBlank()) {
             throw new IllegalArgumentException("Member email is required");
@@ -113,12 +115,63 @@ public class ExpenseSpaceService {
         return buildSpaceResponse(space);
     }
 
+    @Transactional
+    public ExpenseSpaceResponse removeMemberAsAdmin(Long spaceId, String memberIdOrEmail, String requesterEmail) {
+        User requester = findUserByEmail(requesterEmail);
+        ExpenseSpace space = verifyAdmin(spaceId, requester.getId());
+
+        List<SpaceMember> members = memberRepository.findBySpaceId(spaceId);
+        String targetKey = memberIdOrEmail == null ? "" : memberIdOrEmail.trim().toLowerCase();
+
+        SpaceMember target = members.stream()
+                .filter(m ->
+                        String.valueOf(m.getUser().getId()).equals(targetKey)
+                                || (m.getUser().getEmail() != null
+                                && m.getUser().getEmail().trim().toLowerCase().equals(targetKey))
+                )
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Member not found in this space"));
+
+        if (target.getRole() == MemberRole.ADMIN || target.getUser().getId().equals(requester.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Group admin cannot be removed");
+        }
+
+        memberRepository.delete(target);
+        recordActivity(space, requester, "MEMBER_REMOVED", "Removed " + target.getUser().getFullName() + " from the space");
+
+        return buildSpaceResponse(space);
+    }
+
+    @Transactional
+    public void deleteSpaceAsAdmin(Long spaceId, String requesterEmail) {
+        User requester = findUserByEmail(requesterEmail);
+        ExpenseSpace space = verifyAdmin(spaceId, requester.getId());
+
+        activityLogRepository.deleteAll(activityLogRepository.findBySpaceIdOrderByCreatedAtDesc(spaceId));
+        memberRepository.deleteAll(memberRepository.findBySpaceId(spaceId));
+        spaceRepository.delete(space);
+    }
+
     public ExpenseSpace verifyMembership(Long spaceId, Long userId) {
         ExpenseSpace space = spaceRepository.findById(spaceId)
                 .orElseThrow(() -> new IllegalArgumentException("Expense space not found"));
 
         if (!memberRepository.existsBySpaceIdAndUserId(spaceId, userId)) {
-            throw new IllegalArgumentException("You do not have access to this expense space");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have access to this expense space");
+        }
+        return space;
+    }
+
+    private ExpenseSpace verifyAdmin(Long spaceId, Long userId) {
+        ExpenseSpace space = verifyMembership(spaceId, userId);
+
+        SpaceMember membership = memberRepository.findBySpaceId(spaceId).stream()
+                .filter(m -> m.getUser().getId().equals(userId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Membership not found"));
+
+        if (membership.getRole() != MemberRole.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the group admin can perform this action");
         }
         return space;
     }

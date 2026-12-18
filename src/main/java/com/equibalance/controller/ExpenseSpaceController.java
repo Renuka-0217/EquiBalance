@@ -7,6 +7,7 @@ import com.equibalance.service.space.ExpenseSpaceService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,6 +49,15 @@ public class ExpenseSpaceController {
         return ResponseEntity.ok(spaceService.getSpaceDetails(authentication.getName(), spaceId));
     }
 
+    @DeleteMapping("/{spaceId}")
+    public ResponseEntity<Void> deleteSpace(
+            Authentication authentication,
+            @PathVariable Long spaceId
+    ) {
+        spaceService.deleteSpaceAsAdmin(spaceId, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{spaceId}/members")
     public ResponseEntity<ExpenseSpaceResponse> addMember(
             Authentication authentication,
@@ -55,5 +65,16 @@ public class ExpenseSpaceController {
             @RequestBody AddMemberRequest request
     ) {
         return ResponseEntity.ok(spaceService.addMember(authentication.getName(), spaceId, request));
+    }
+
+    @DeleteMapping("/{spaceId}/members/{memberIdOrEmail}")
+    public ResponseEntity<ExpenseSpaceResponse> removeMember(
+            Authentication authentication,
+            @PathVariable Long spaceId,
+            @PathVariable String memberIdOrEmail
+    ) {
+        return ResponseEntity.ok(
+                spaceService.removeMemberAsAdmin(spaceId, memberIdOrEmail, authentication.getName())
+        );
     }
 }
