@@ -1,4 +1,4 @@
-const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://equibalance-bn3v.onrender.com';
 const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '').replace(/\/api$/i, '');
 const TOKEN_KEY = 'equibalance_token';
 
