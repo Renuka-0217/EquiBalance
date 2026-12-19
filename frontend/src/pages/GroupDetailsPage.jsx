@@ -13,7 +13,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
-import AvatarSticker from '../components/AvatarSticker';
+import UserAvatar from '../components/UserAvatar';
+import AdminBadge from '../components/AdminBadge';
 import {
   useEquiBalance,
   formatINR,
@@ -274,7 +275,13 @@ export default function GroupDetailsPage() {
               title={m.name}
               className="rounded-full border-2 border-[#FFFCF5] shadow-xs"
             >
-              <AvatarSticker size="sm" stickerId={m.stickerId} />
+              <UserAvatar
+                user={user}
+                email={m.email}
+                name={m.name}
+                stickerId={m.stickerId}
+                size="sm"
+              />
             </div>
           ))}
         </div>
@@ -336,10 +343,17 @@ export default function GroupDetailsPage() {
               className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 p-5 text-center shadow-xs"
             >
               <div className="w-14 h-14 rounded-full border-2 border-[#8CCED5] mx-auto mb-3 flex items-center justify-center overflow-hidden">
-                <AvatarSticker size="md" stickerId={m.stickerId} />
+                <UserAvatar
+                  user={user}
+                  email={m.email}
+                  name={m.name}
+                  stickerId={m.stickerId}
+                  size="md"
+                />
               </div>
-              <h3 className="font-heading text-lg font-bold text-[#285B66]">
-                {m.name}
+              <h3 className="font-heading text-lg font-bold text-[#285B66] inline-flex items-center justify-center gap-1.5 flex-wrap">
+                <span>{m.name}</span>
+                <AdminBadge role={m.role} />
               </h3>
               <div className="mt-3 space-y-1 text-xs font-medium text-[#285B66]/75">
                 <p>

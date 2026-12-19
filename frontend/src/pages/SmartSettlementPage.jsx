@@ -10,7 +10,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
-import AvatarSticker from '../components/AvatarSticker';
+import UserAvatar from '../components/UserAvatar';
+import AdminBadge from '../components/AdminBadge';
 import {
   useEquiBalance,
   computeShares,
@@ -412,13 +413,12 @@ export default function SmartSettlementPage() {
                     <div className="flex items-center justify-between gap-3 mb-4">
                       {/* Payer */}
                       <div className="flex flex-col items-center text-center min-w-[74px]">
-                        <AvatarSticker
+                        <UserAvatar
+                          user={user}
+                          email={tr.fromEmail}
+                          name={tr.fromName}
+                          stickerId={tr.fromSticker}
                           size="md"
-                          stickerId={
-                            normalizeId(tr.fromEmail) === currentUserEmail
-                              ? user?.avatarSticker || tr.fromSticker
-                              : tr.fromSticker
-                          }
                         />
                         <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
                           {tr.fromName}
@@ -458,13 +458,12 @@ export default function SmartSettlementPage() {
 
                       {/* Receiver */}
                       <div className="flex flex-col items-center text-center min-w-[74px]">
-                        <AvatarSticker
+                        <UserAvatar
+                          user={user}
+                          email={tr.toEmail}
+                          name={tr.toName}
+                          stickerId={tr.toSticker}
                           size="md"
-                          stickerId={
-                            normalizeId(tr.toEmail) === currentUserEmail
-                              ? user?.avatarSticker || tr.toSticker
-                              : tr.toSticker
-                          }
                         />
                         <span className="font-label text-xs font-bold text-[#285B66] mt-1.5">
                           {tr.toName}
@@ -540,16 +539,16 @@ export default function SmartSettlementPage() {
               className="rounded-3xl bg-[#FFFCF5] border border-[#285B66]/12 p-5 shadow-xs"
             >
               <div className="flex items-center gap-3 mb-3">
-                <AvatarSticker
+                <UserAvatar
+                  user={user}
+                  email={b.email}
+                  name={b.name}
+                  stickerId={b.avatarSticker}
                   size="md"
-                  stickerId={
-                    normalizeId(b.email) === currentUserEmail
-                      ? user?.avatarSticker || b.avatarSticker
-                      : b.avatarSticker
-                  }
                 />
-                <span className="font-heading font-bold text-base text-[#285B66]">
-                  {b.name}
+                <span className="font-heading font-bold text-base text-[#285B66] inline-flex items-center gap-1.5 flex-wrap">
+                  <span>{b.name}</span>
+                  <AdminBadge role={b.role} />
                 </span>
               </div>
               <div className="space-y-1 text-xs font-medium text-[#285B66]/75">

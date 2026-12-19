@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
@@ -8,6 +9,11 @@
     min-height: 100vh;
   }
 
+  html.dark body {
+    background: linear-gradient(180deg, #0F172A 0%, #111827 50%, #0B1120 100%);
+    color: #F1F5F9;
+  }
+
   h1, h2, h3, .font-editorial {
     font-family: "Fraunces", Georgia, serif;
   }
@@ -15,6 +21,17 @@
   .font-script {
     font-family: "Caveat", cursive;
   }
+}
+
+html.dark .goa-page-bg {
+  background: linear-gradient(180deg, #0F172A 0%, #111827 50%, #0B1120 100%);
+  color: #F1F5F9;
+}
+
+html.dark select,
+html.dark input,
+html.dark textarea {
+  color: #F1F5F9;
 }
 
 @keyframes floatSlow {

@@ -15,10 +15,10 @@ import {
   UserMinus,
   UserPlus,
   ChevronDown,
-  Shield,
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
-import AvatarSticker from '../components/AvatarSticker';
+import UserAvatar from '../components/UserAvatar';
+import AdminBadge from '../components/AdminBadge';
 import {
   COVER_PRESETS,
   useEquiBalance,
@@ -158,7 +158,7 @@ export default function MyGroupsPage() {
       const matchesQuery =
         !q ||
         g.name.toLowerCase().includes(q) ||
-        g.description.toLowerCase().includes(q);
+        (g.description || '').toLowerCase().includes(q);
       return matchesCat && matchesQuery;
     });
   }, [groups, searchQuery, selectedCategory]);
@@ -472,6 +472,9 @@ export default function MyGroupsPage() {
           {filteredGroups.map((group, idx) => {
             const total = getGroupTotal(group.id);
             const creator = group.members?.[0];
+            const adminMember = (group.members || []).find(
+              (m) => String(m.role || '').toUpperCase() === 'ADMIN'
+            );
             const admin = isGroupAdmin(group);
             return (
               <motion.article
@@ -513,16 +516,22 @@ export default function MyGroupsPage() {
                       </h2>
                       <div className="flex items-center -space-x-1.5 shrink-0">
                         {(group.members || []).slice(0, 3).map((m) => (
-                          <AvatarSticker
+                          <UserAvatar
                             key={m.id || m.email}
-                            size="xs"
+                            user={user}
+                            email={m.email}
+                            name={m.name}
                             stickerId={getSticker(m.email, m.avatarSticker)}
+                            size="xs"
                           />
                         ))}
                         {!creator && (
-                          <AvatarSticker
-                            size="xs"
+                          <UserAvatar
+                            user={user}
+                            email={user?.email}
+                            name={user?.name}
                             stickerId={user?.avatarSticker || 'woman-classic'}
+                            size="xs"
                           />
                         )}
                       </div>
@@ -530,6 +539,12 @@ export default function MyGroupsPage() {
                     <p className="text-xs sm:text-sm text-[#285B66]/70 mt-1 line-clamp-2">
                       {group.description}
                     </p>
+                    {adminMember && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#285B66]/75 flex-wrap">
+                        <span>Created by {adminMember.name}</span>
+                        <AdminBadge role="ADMIN" />
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-5 pt-3.5 border-t border-[#F4E8D3] flex items-center justify-between gap-2 flex-wrap">
@@ -634,19 +649,17 @@ export default function MyGroupsPage() {
                     className="py-2.5 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AvatarSticker
-                        size="xs"
+                      <UserAvatar
+                        user={user}
+                        email={m.email}
+                        name={m.name}
                         stickerId={getSticker(m.email, m.avatarSticker)}
+                        size="xs"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#285B66] truncate flex items-center gap-1.5">
+                        <p className="text-xs font-bold text-[#285B66] truncate flex items-center gap-1.5 flex-wrap">
                           <span>{m.name}</span>
-                          {isMemberAdmin && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#B8DCCB]/60 text-[#24664E] text-[10px] font-bold px-2 py-0.5">
-                              <Shield className="w-2.5 h-2.5" />
-                              Admin
-                            </span>
-                          )}
+                          {isMemberAdmin && <AdminBadge role="ADMIN" />}
                         </p>
                         <p className="text-[11px] text-[#285B66]/65 truncate">
                           {m.email}
@@ -820,51 +833,51 @@ export default function MyGroupsPage() {
                           </div>
                         ) : (
                           memberSuggestions.map((member) => {
-                            const key = member.email.trim().toLowerCase();
-                            const active = selectedMembers.some(
-                              (m) => m.email.toLowerCase() === key
+                            const isSelected = selectedMembers.some(
+                              (m) =>
+                                m.email.toLowerCase() ===
+                                member.email.toLowerCase()
                             );
                             return (
                               <button
-                                key={key}
+                                key={member.email}
                                 type="button"
-                                onClick={() => {
-                                  toggleMemberSelection(member);
-                                  setMemberSearch('');
-                                  setDropdownOpen(false);
-                                }}
-                                className={`w-full flex items-center justify-between px-3.5 py-2.5 text-left transition cursor-pointer ${
-                                  active
-                                    ? 'bg-[#285B66] text-[#FFFCF5]'
-                                    : 'text-[#285B66] hover:bg-[#F4E8D3]/65'
+                                onClick={() => toggleMemberSelection(member)}
+                                className={`w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#B8DCCB]/35'
+                                    : 'hover:bg-[#F4E8D3]/50'
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <AvatarSticker
-                                    size="xs"
+                                  <UserAvatar
+                                    user={user}
+                                    email={member.email}
+                                    name={member.name}
                                     stickerId={getSticker(
                                       member.email,
                                       member.avatarSticker
                                     )}
+                                    size="xs"
                                   />
                                   <div className="min-w-0">
-                                    <p className="text-xs sm:text-sm font-bold truncate">
+                                    <p className="text-xs font-bold text-[#285B66] truncate">
                                       {member.name}
                                     </p>
-                                    <p
-                                      className={`text-[11px] truncate ${
-                                        active
-                                          ? 'text-[#FFFCF5]/80'
-                                          : 'text-[#285B66]/65'
-                                      }`}
-                                    >
+                                    <p className="text-[11px] text-[#285B66]/65 truncate">
                                       {member.email}
                                     </p>
                                   </div>
                                 </div>
-                                {active && (
-                                  <Check className="w-4 h-4 shrink-0" />
-                                )}
+                                <span
+                                  className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                                    isSelected
+                                      ? 'bg-[#285B66] border-[#285B66] text-[#FFFCF5]'
+                                      : 'border-[#285B66]/30 text-transparent'
+                                  }`}
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </span>
                               </button>
                             );
                           })
@@ -876,9 +889,10 @@ export default function MyGroupsPage() {
                   <button
                     type="button"
                     onClick={handleQuickAddMember}
-                    className="shrink-0 rounded-xl bg-[#285B66] hover:bg-[#1e464f] text-[#FFFCF5] font-label text-xs font-bold px-4 py-2.5 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#285B66] hover:bg-[#1e464f] text-[#FFFCF5] font-label text-xs font-bold px-3.5 py-2.5 shrink-0 cursor-pointer"
                   >
-                    Add
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Add</span>
                   </button>
                 </div>
 
@@ -887,13 +901,20 @@ export default function MyGroupsPage() {
                     {selectedMembers.map((m) => (
                       <span
                         key={m.email}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#285B66] text-[#FFFCF5] text-[11px] font-bold px-2.5 py-1"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFCF5] border border-[#285B66]/20 pl-1.5 pr-2.5 py-1 text-xs font-semibold text-[#285B66]"
                       >
+                        <UserAvatar
+                          user={user}
+                          email={m.email}
+                          name={m.name}
+                          stickerId={getSticker(m.email, m.avatarSticker)}
+                          size="xs"
+                        />
                         <span>{m.name}</span>
                         <button
                           type="button"
                           onClick={() => removeSelectedMember(m.email)}
-                          className="cursor-pointer"
+                          className="text-[#285B66]/60 hover:text-[#8A3222] cursor-pointer"
                           aria-label={`Remove ${m.name}`}
                         >
                           <X className="w-3 h-3" />
@@ -904,21 +925,21 @@ export default function MyGroupsPage() {
                 )}
               </div>
 
-              {/* Cover Photo Picker + Upload from Gallery */}
-              <div className="rounded-2xl bg-[#F4E8D3]/45 border border-[#285B66]/12 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Cover Presets + Gallery Upload */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-1.5 font-label text-xs font-bold text-[#285B66]">
                     <ImageIcon className="w-4 h-4" />
-                    <span>Cover Photo</span>
+                    <span>Group Cover Photo</span>
                   </label>
 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#285B66] hover:bg-[#1e464f] text-[#FFFCF5] font-label text-xs font-bold px-3 py-1.5 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4E8D3] hover:bg-[#ead8bc] text-[#285B66] font-label text-xs font-bold px-3 py-1.5 transition cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Photo</span>
+                    <span>Upload from Gallery</span>
                   </button>
                   <input
                     ref={fileInputRef}
@@ -931,16 +952,16 @@ export default function MyGroupsPage() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {COVER_PRESETS.map((preset) => {
-                    const selected = coverImage === preset.url;
+                    const active = coverImage === preset.url;
                     return (
                       <button
-                        key={preset.id}
+                        key={preset.label}
                         type="button"
                         onClick={() => setCoverImage(preset.url)}
-                        className={`group relative h-20 rounded-xl overflow-hidden border-2 text-left transition cursor-pointer ${
-                          selected
+                        className={`relative h-20 rounded-2xl overflow-hidden border-2 transition cursor-pointer ${
+                          active
                             ? 'border-[#285B66] ring-2 ring-[#8CCED5]'
-                            : 'border-transparent opacity-85 hover:opacity-100'
+                            : 'border-transparent opacity-80 hover:opacity-100'
                         }`}
                       >
                         <img
@@ -948,7 +969,7 @@ export default function MyGroupsPage() {
                           alt={preset.label}
                           className="w-full h-full object-cover"
                         />
-                        <span className="absolute inset-x-0 bottom-0 bg-[#193840]/70 text-[#FFFCF5] text-[10px] font-label font-bold px-2 py-0.5 truncate">
+                        <span className="absolute inset-x-0 bottom-0 bg-[#193840]/65 text-[#FFFCF5] text-[10px] font-bold py-0.5">
                           {preset.label}
                         </span>
                       </button>
@@ -961,16 +982,16 @@ export default function MyGroupsPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-2xl bg-[#F4E8D3] text-[#285B66] font-label text-xs font-bold px-4 py-2.5 cursor-pointer"
+                  className="rounded-2xl bg-[#F4E8D3] text-[#285B66] font-label text-xs sm:text-sm font-bold px-5 py-2.5 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-2xl bg-[#285B66] hover:bg-[#1e464f] disabled:opacity-60 text-[#FFFCF5] font-label text-xs font-bold px-5 py-2.5 cursor-pointer"
+                  className="rounded-2xl bg-[#285B66] hover:bg-[#1e464f] disabled:opacity-60 text-[#FFFCF5] font-label text-xs sm:text-sm font-bold px-6 py-2.5 cursor-pointer"
                 >
-                  {submitting ? 'Saving...' : 'Save Group'}
+                  {submitting ? 'Creating...' : 'Create Group'}
                 </button>
               </div>
             </form>
